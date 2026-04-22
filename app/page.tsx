@@ -7,6 +7,7 @@ interface Message {
   role: "user" | "assistant";
   content: string;
   imageUrl?: string;
+  id: number;
 }
 
 export default function Home() {
@@ -16,18 +17,25 @@ export default function Home() {
   const [usePolish, setUsePolish] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const [withdrawnIds, setWithdrawnIds] = useState<Set<number>>(new Set());
+  const [messageIdCounter, setMessageIdCounter] = useState(0);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!input.trim() || isGenerating) return;
 
-    const userMessage: Message = { role: "user", content: input };
+    const newId = messageIdCounter + 1;
+    setMessageIdCounter(newId);
+
+    const userMessage: Message = { role: "user", content: input, id: newId };
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
     setIsGenerating(true);
 
+    const currentInput = input;
+
     try {
-      let prompt = input;
+      let prompt = currentInput;
 
       if (usePolish) {
         setIsPolishing(true);
@@ -52,32 +60,51 @@ export default function Home() {
       if (!imageResponse.ok) throw new Error("图片生成失败");
       const { imageUrl } = await imageResponse.json();
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: usePolish ? `润色后: ${prompt}` : "",
-          imageUrl,
-        },
-      ]);
+      setMessages((prev) => {
+        if (withdrawnIds.has(newId)) {
+          return prev;
+        }
+        return [
+          ...prev,
+          {
+            role: "assistant",
+            content: usePolish ? `润色后: ${prompt}` : "",
+            imageUrl,
+            id: newId,
+          },
+        ];
+      });
     } catch (error) {
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: "发生错误，请重试" },
-      ]);
+      setMessages((prev) => {
+        if (withdrawnIds.has(newId)) {
+          return prev;
+        }
+        return [
+          ...prev,
+          { role: "assistant", content: "发生错误，请重试", id: newId },
+        ];
+      });
     } finally {
       setIsGenerating(false);
       setIsPolishing(false);
     }
   };
 
-  const downloadImage = (imageUrl: string, index: number) => {
+  const downloadImage = (imageUrl: string) => {
     const link = document.createElement("a");
     link.href = imageUrl;
     link.download = `generated-image-${Date.now()}.png`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+  };
+
+  const withdrawMessage = (index: number) => {
+    const messageToWithdraw = messages[index];
+    if (messageToWithdraw) {
+      setWithdrawnIds((prev) => new Set([...prev, messageToWithdraw.id]));
+    }
+    setMessages((prev) => prev.filter((_, i) => i !== index));
   };
 
   return (
@@ -102,9 +129,17 @@ export default function Home() {
             <div
               className={`max-w-[80%] rounded-lg p-4 ${
                 msg.role === "user" ? "bg-blue-600" : "bg-gray-800"
-              }`}
+              } relative group`}
             >
               <p className="whitespace-pre-wrap">{msg.content}</p>
+              {msg.role === "user" && (
+                <button
+                  onClick={() => withdrawMessage(i)}
+                  className="absolute top-2 right-2 bg-blue-700 hover:bg-blue-800 text-white px-2 py-1 rounded text-xs opacity-0 group-hover:opacity-100 transition-opacity"
+                >
+                  撤回
+                </button>
+              )}
               {msg.imageUrl && (
                 <div className="mt-4 relative group">
                   <Image
@@ -116,7 +151,7 @@ export default function Home() {
                     onClick={() => setLightboxImage(msg.imageUrl!)}
                   />
                   <button
-                    onClick={() => downloadImage(msg.imageUrl!, i)}
+                    onClick={() => downloadImage(msg.imageUrl!)}
                     className="absolute top-2 right-2 bg-black/60 hover:bg-black/80 text-white px-3 py-1 rounded text-sm opacity-0 group-hover:opacity-100 transition-opacity"
                   >
                     下载
@@ -138,13 +173,18 @@ export default function Home() {
       </div>
 
       <form onSubmit={handleSubmit} className="flex gap-2 px-4">
-        <input
-          type="text"
+        <textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="输入图片描述..."
-          className="flex-1 px-4 py-3 rounded-lg bg-gray-800 border border-gray-700 focus:outline-none focus:border-blue-500"
+          className="flex-1 px-4 py-3 rounded-lg bg-gray-800 border border-gray-700 focus:outline-none focus:border-blue-500 resize-none"
           disabled={isGenerating}
+          rows={2}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+            }
+          }}
         />
         <button
           type="submit"
