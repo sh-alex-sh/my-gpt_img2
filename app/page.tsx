@@ -1,0 +1,142 @@
+"use client";
+
+import { useState, FormEvent } from "react";
+import Image from "next/image";
+
+interface Message {
+  role: "user" | "assistant";
+  content: string;
+  imageUrl?: string;
+}
+
+export default function Home() {
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [isPolishing, setIsPolishing] = useState(false);
+  const [usePolish, setUsePolish] = useState(true);
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!input.trim() || isGenerating) return;
+
+    const userMessage: Message = { role: "user", content: input };
+    setMessages((prev) => [...prev, userMessage]);
+    setInput("");
+    setIsGenerating(true);
+
+    try {
+      let prompt = input;
+
+      if (usePolish) {
+        setIsPolishing(true);
+        const polishResponse = await fetch("/api/polish", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt }),
+        });
+
+        if (!polishResponse.ok) throw new Error("润色失败");
+        const { polished } = await polishResponse.json();
+        prompt = polished;
+        setIsPolishing(false);
+      }
+
+      const imageResponse = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
+      });
+
+      if (!imageResponse.ok) throw new Error("图片生成失败");
+      const { imageUrl } = await imageResponse.json();
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: usePolish ? `润色后: ${prompt}` : "",
+          imageUrl,
+        },
+      ]);
+    } catch (error) {
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: "发生错误，请重试" },
+      ]);
+    } finally {
+      setIsGenerating(false);
+      setIsPolishing(false);
+    }
+  };
+
+  return (
+    <main className="flex flex-col h-screen max-w-4xl mx-auto p-4">
+      <h1 className="text-2xl font-bold text-center py-4">AI 图片生成器</h1>
+
+      <div className="flex items-center gap-4 mb-4 px-4">
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={usePolish}
+            onChange={(e) => setUsePolish(e.target.checked)}
+            className="w-4 h-4 accent-blue-500"
+          />
+          <span>使用 DeepSeek 润色提示词</span>
+        </label>
+      </div>
+
+      <div className="flex-1 overflow-y-auto space-y-4 mb-4 px-4">
+        {messages.map((msg, i) => (
+          <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+            <div
+              className={`max-w-[80%] rounded-lg p-4 ${
+                msg.role === "user" ? "bg-blue-600" : "bg-gray-800"
+              }`}
+            >
+              <p className="whitespace-pre-wrap">{msg.content}</p>
+              {msg.imageUrl && (
+                <div className="mt-4">
+                  <Image
+                    src={msg.imageUrl}
+                    alt="Generated"
+                    width={512}
+                    height={512}
+                    className="rounded-lg"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+        {(isPolishing || isGenerating) && (
+          <div className="flex justify-start">
+            <div className="bg-gray-800 rounded-lg p-4">
+              <p className="text-gray-400">
+                {isPolishing ? "正在润色提示词..." : "正在生成图片..."}
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <form onSubmit={handleSubmit} className="flex gap-2 px-4">
+        <input
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="输入图片描述..."
+          className="flex-1 px-4 py-3 rounded-lg bg-gray-800 border border-gray-700 focus:outline-none focus:border-blue-500"
+          disabled={isGenerating}
+        />
+        <button
+          type="submit"
+          disabled={!input.trim() || isGenerating}
+          className="px-6 py-3 bg-blue-600 rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          生成
+        </button>
+      </form>
+    </main>
+  );
+}
