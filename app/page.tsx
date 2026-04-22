@@ -15,6 +15,7 @@ export default function Home() {
   const [isPolishing, setIsPolishing] = useState(false);
   const [usePolish, setUsePolish] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -70,6 +71,15 @@ export default function Home() {
     }
   };
 
+  const downloadImage = (imageUrl: string, index: number) => {
+    const link = document.createElement("a");
+    link.href = imageUrl;
+    link.download = `generated-image-${Date.now()}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   return (
     <main className="flex flex-col h-screen max-w-4xl mx-auto p-4">
       <h1 className="text-2xl font-bold text-center py-4">AI 图片生成器</h1>
@@ -96,14 +106,21 @@ export default function Home() {
             >
               <p className="whitespace-pre-wrap">{msg.content}</p>
               {msg.imageUrl && (
-                <div className="mt-4">
+                <div className="mt-4 relative group">
                   <Image
                     src={msg.imageUrl}
                     alt="Generated"
                     width={512}
                     height={512}
-                    className="rounded-lg"
+                    className="rounded-lg cursor-pointer hover:opacity-90 transition-opacity"
+                    onClick={() => setLightboxImage(msg.imageUrl!)}
                   />
+                  <button
+                    onClick={() => downloadImage(msg.imageUrl!, i)}
+                    className="absolute top-2 right-2 bg-black/60 hover:bg-black/80 text-white px-3 py-1 rounded text-sm opacity-0 group-hover:opacity-100 transition-opacity"
+                  >
+                    下载
+                  </button>
                 </div>
               )}
             </div>
@@ -137,6 +154,34 @@ export default function Home() {
           生成
         </button>
       </form>
+
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4"
+          onClick={() => setLightboxImage(null)}
+        >
+          <div className="relative max-w-6xl max-h-full">
+            <button
+              onClick={() => downloadImage(lightboxImage, 0)}
+              className="absolute top-4 right-16 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg z-10"
+            >
+              下载
+            </button>
+            <button
+              onClick={() => setLightboxImage(null)}
+              className="absolute top-4 right-4 bg-gray-700 hover:bg-gray-600 text-white w-10 h-10 rounded-lg text-xl z-10"
+            >
+              ×
+            </button>
+            <img
+              src={lightboxImage}
+              alt="Preview"
+              className="max-w-full max-h-[90vh] object-contain rounded-lg"
+              onClick={(e) => e.stopPropagation()}
+            />
+          </div>
+        </div>
+      )}
     </main>
   );
 }
