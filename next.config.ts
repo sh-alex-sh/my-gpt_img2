@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  outputFileTracingRoot: "d:\\ai-project\\my-gpt_img2 - backup",
 };
 
 export default nextConfig;
