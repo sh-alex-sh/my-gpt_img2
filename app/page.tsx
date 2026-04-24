@@ -13,8 +13,6 @@ interface Message {
 export default function Home() {
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
-  const [isPolishing, setIsPolishing] = useState(false);
-  const [usePolish, setUsePolish] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [withdrawnIds, setWithdrawnIds] = useState<Set<number>>(new Set());
@@ -102,25 +100,9 @@ export default function Home() {
     setInput("");
     setIsGenerating(true);
 
-    const currentInput = input;
+    const prompt = input;
 
     try {
-      let prompt = currentInput;
-
-      if (usePolish) {
-        setIsPolishing(true);
-        const polishResponse = await fetch("/api/polish", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt }),
-        });
-
-        if (!polishResponse.ok) throw new Error("润色失败");
-        const { polished } = await polishResponse.json();
-        prompt = polished;
-        setIsPolishing(false);
-      }
-
       const generateRequest: { prompt: string; image?: string; mask?: string } = { prompt };
       if (mode === "image" && referenceImage) {
         generateRequest.prompt = `将蒙版白色/透明区域替换为：${prompt}；蒙版黑色区域完全保留原样`;
@@ -147,7 +129,7 @@ export default function Home() {
           ...prev,
           {
             role: "assistant",
-            content: usePolish ? `润色后: ${prompt}` : "",
+            content: "",
             imageUrl,
             id: newId,
           },
@@ -165,7 +147,6 @@ export default function Home() {
       });
     } finally {
       setIsGenerating(false);
-      setIsPolishing(false);
     }
   };
 
@@ -216,15 +197,6 @@ export default function Home() {
             图生图
           </button>
         </div>
-        <label className="flex items-center gap-2 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={usePolish}
-            onChange={(e) => setUsePolish(e.target.checked)}
-            className="w-4 h-4 accent-blue-500"
-          />
-          <span>使用 DeepSeek 润色提示词</span>
-        </label>
       </div>
 
       {mode === "image" && (
@@ -336,12 +308,10 @@ export default function Home() {
             </div>
           </div>
         ))}
-        {(isPolishing || isGenerating) && (
+        {isGenerating && (
           <div className="flex justify-start">
             <div className="bg-gray-800 rounded-lg p-4">
-              <p className="text-gray-400">
-                {isPolishing ? "正在润色提示词..." : "正在生成图片..."}
-              </p>
+              <p className="text-gray-400">正在生成图片...</p>
             </div>
           </div>
         )}
