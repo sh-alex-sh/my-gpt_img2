@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(request: NextRequest) {
   try {
-    const { prompt, image, mask } = await request.json();
+    const { prompt, image, mask, size } = await request.json();
 
     if (!prompt || typeof prompt !== "string") {
       return NextResponse.json({ error: "提示词不能为空" }, { status: 400 });
     }
 
+    const imageSize = size || "1024x1024";
     const apiKey = process.env.OPENAI_API_KEY;
     const baseURL = process.env.OPENAI_BASE_URL || "https://www.packyapi.com/v1";
     const model = process.env.OPENAI_MODEL || "gpt-image-2";
@@ -17,6 +18,7 @@ export async function POST(request: NextRequest) {
     console.log("baseURL:", baseURL);
     console.log("是否有参考图:", !!image);
     console.log("是否有蒙版:", !!mask);
+    console.log("图片尺寸:", imageSize);
 
     const isImageToImage = !!image || !!mask;
 
@@ -37,7 +39,7 @@ export async function POST(request: NextRequest) {
 
       formData.append("prompt", prompt);
       formData.append("model", model);
-      formData.append("size", "1024x1024");
+      formData.append("size", imageSize);
       formData.append("quality", "high");
       formData.append("output_format", "png");
       formData.append("response_format", "b64_json");
@@ -81,7 +83,7 @@ export async function POST(request: NextRequest) {
       const requestBody = {
         model,
         prompt,
-        size: "1024x1024",
+        size: imageSize,
         quality: "high",
         output_format: "png",
         response_format: "b64_json",

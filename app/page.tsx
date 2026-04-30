@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, FormEvent } from "react";
+import { useState, FormEvent, useEffect } from "react";
+import { get, set } from "idb-keyval";
 import Image from "next/image";
 
 interface Message {
@@ -22,6 +23,26 @@ export default function Home() {
   const [referenceImagePreview, setReferenceImagePreview] = useState<string | null>(null);
   const [maskImage, setMaskImage] = useState<string | null>(null);
   const [maskImagePreview, setMaskImagePreview] = useState<string | null>(null);
+  const [imageSize, setImageSize] = useState<string>("1024x1024");
+  const [imageSizePreset, setImageSizePreset] = useState<string>("1024x1024");
+  const [customWidth, setCustomWidth] = useState<string>("1920");
+  const [customHeight, setCustomHeight] = useState<string>("1080");
+
+  useEffect(() => {
+    get<Message[]>("messages").then((stored) => {
+      if (stored && stored.length > 0) {
+        setMessages(stored);
+        const maxId = Math.max(...stored.map((m) => m.id));
+        setMessageIdCounter(maxId);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (messages.length > 0) {
+      set("messages", messages);
+    }
+  }, [messages]);
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -103,7 +124,7 @@ export default function Home() {
     const prompt = input;
 
     try {
-      const generateRequest: { prompt: string; image?: string; mask?: string } = { prompt };
+      const generateRequest: { prompt: string; image?: string; mask?: string; size?: string } = { prompt, size: imageSize };
       if (mode === "image" && referenceImage) {
         generateRequest.prompt = `将蒙版白色/透明区域替换为：${prompt}；蒙版黑色区域完全保留原样`;
         generateRequest.image = referenceImage;
@@ -196,6 +217,52 @@ export default function Home() {
           >
             图生图
           </button>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-400">尺寸:</span>
+          <select
+            value={imageSizePreset}
+            onChange={(e) => {
+              const val = e.target.value;
+              setImageSizePreset(val);
+              if (val !== "custom") {
+                setImageSize(val);
+              }
+            }}
+            className="bg-gray-800 border border-gray-700 text-white text-sm rounded-lg px-2 py-1 focus:outline-none focus:border-blue-500"
+          >
+            <option value="1024x1024">1:1 (1024×1024)</option>
+            <option value="1792x1024">16:9 (1792×1024)</option>
+            <option value="1024x1792">9:16 (1024×1792)</option>
+            <option value="custom">自定义</option>
+          </select>
+          {imageSizePreset === "custom" && (
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                value={customWidth}
+                onChange={(e) => {
+                  setCustomWidth(e.target.value);
+                  setImageSize(`${e.target.value}x${customHeight}`);
+                }}
+                className="w-16 bg-gray-800 border border-gray-700 text-white text-sm rounded px-1 py-1 focus:outline-none focus:border-blue-500"
+                min="256"
+                max="4096"
+              />
+              <span className="text-gray-400 text-sm">x</span>
+              <input
+                type="number"
+                value={customHeight}
+                onChange={(e) => {
+                  setCustomHeight(e.target.value);
+                  setImageSize(`${customWidth}x${e.target.value}`);
+                }}
+                className="w-16 bg-gray-800 border border-gray-700 text-white text-sm rounded px-1 py-1 focus:outline-none focus:border-blue-500"
+                min="256"
+                max="4096"
+              />
+            </div>
+          )}
         </div>
       </div>
 
